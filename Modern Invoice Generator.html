@@ -1,0 +1,896 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Modern Invoice Generator</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load html2pdf (used for Download / Send PDF) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- Load Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* PDF capture mode: same clean look as print, applied while generating the PDF */
+    .pdf-mode .no-print { display: none !important; }
+    .pdf-mode .print-container {
+      max-width: 100% !important;
+      box-shadow: none !important;
+      border: none !important;
+      border-radius: 0 !important;
+    }
+    .pdf-mode input, .pdf-mode textarea, .pdf-mode select {
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      resize: none !important;
+      appearance: none !important;
+      -webkit-appearance: none !important;
+    }
+    .pdf-mode input.text-right { text-align: right !important; }
+
+    /* Clean Print Media Queries */
+    @media print {
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #111827 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      /* Hide all non-printable UI elements */
+      .no-print {
+        display: none !important;
+      }
+
+      /* Reset wrapper layout for clean full-page printing */
+      .print-container {
+        max-width: 100% !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+      }
+
+      /* Strip input borders and backgrounds so inputs render as crisp static text */
+      input, textarea, select {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        resize: none !important;
+        appearance: none !important;
+        -webkit-appearance: none !important;
+      }
+
+      /* Align numeric fields cleanly in print */
+      input.text-right {
+        text-align: right !important;
+      }
+
+      /* Prevent page breaks inside table rows or totals */
+      tr, .totals-section, .notes-section {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen pb-16">
+
+  <!-- Top Action Toolbar (Hidden in Print) -->
+  <header class="no-print sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Invoice Studio</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">Create, customize, and export crisp PDF invoices</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button
+          type="button"
+          id="resetBtn"
+          class="px-3.5 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+        >
+          Reset Sample
+        </button>
+        <button
+          type="button"
+          id="downloadBtn"
+          class="px-3.5 py-2 text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition cursor-pointer"
+        >
+          Download PDF
+        </button>
+        <button
+          type="button"
+          id="sendBtn"
+          class="px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition cursor-pointer"
+        >
+          Send PDF
+        </button>
+        <button
+          type="button"
+          id="printBtn"
+          class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          Print
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Banner with Invoice Illustration (Hidden in Print) -->
+  <section class="no-print max-w-5xl mx-auto px-4 sm:px-6 mt-6 sm:mt-8">
+    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 text-white shadow-sm">
+      <!-- Decorative background circles -->
+      <div class="absolute -top-16 -left-10 w-56 h-56 rounded-full bg-white/10"></div>
+      <div class="absolute -bottom-20 left-1/3 w-64 h-64 rounded-full bg-white/5"></div>
+
+      <div class="relative grid grid-cols-1 md:grid-cols-2 items-center gap-6 px-6 sm:px-10 py-8 md:py-10">
+        <!-- Text -->
+        <div class="space-y-3">
+          <span class="inline-block text-[11px] font-bold uppercase tracking-widest bg-white/15 px-3 py-1 rounded-full">Invoice Studio</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold leading-tight">Professional invoices, ready in seconds</h2>
+          <p class="text-sm sm:text-base text-indigo-100 max-w-md">Fill in your details, add line items, and export a clean PDF to send to your clients.</p>
+        </div>
+
+        <!-- Invoice illustration (inline SVG) -->
+        <div class="flex justify-center md:justify-end">
+          <svg viewBox="0 0 360 240" class="w-full max-w-sm h-auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Illustration of an invoice with coins and a paid stamp">
+            <!-- back sheet -->
+            <rect x="92" y="22" width="170" height="204" rx="14" fill="#ffffff" opacity="0.35" transform="rotate(-8 177 124)"/>
+            <!-- main invoice sheet -->
+            <g transform="rotate(4 177 124)">
+              <rect x="82" y="16" width="180" height="212" rx="14" fill="#ffffff"/>
+              <!-- header bar -->
+              <rect x="82" y="16" width="180" height="40" rx="14" fill="#eef2ff"/>
+              <rect x="82" y="42" width="180" height="14" fill="#eef2ff"/>
+              <text x="98" y="42" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="800" fill="#4f46e5" letter-spacing="1">INVOICE</text>
+              <text x="212" y="40" font-family="Inter, Arial, sans-serif" font-size="9" font-weight="600" fill="#6366f1">#0042</text>
+              <!-- bill to lines -->
+              <rect x="98" y="68" width="50" height="6" rx="3" fill="#a5b4fc"/>
+              <rect x="98" y="80" width="90" height="6" rx="3" fill="#cbd5e1"/>
+              <rect x="98" y="92" width="70" height="6" rx="3" fill="#e2e8f0"/>
+              <!-- table header -->
+              <rect x="98" y="110" width="148" height="1.5" fill="#cbd5e1"/>
+              <!-- rows -->
+              <rect x="98" y="120" width="70" height="6" rx="3" fill="#cbd5e1"/>
+              <rect x="206" y="120" width="40" height="6" rx="3" fill="#94a3b8"/>
+              <rect x="98" y="136" width="82" height="6" rx="3" fill="#cbd5e1"/>
+              <rect x="206" y="136" width="40" height="6" rx="3" fill="#94a3b8"/>
+              <rect x="98" y="152" width="60" height="6" rx="3" fill="#cbd5e1"/>
+              <rect x="206" y="152" width="40" height="6" rx="3" fill="#94a3b8"/>
+              <!-- total box -->
+              <rect x="170" y="176" width="76" height="34" rx="8" fill="#4f46e5"/>
+              <text x="180" y="190" font-family="Inter, Arial, sans-serif" font-size="8" font-weight="600" fill="#c7d2fe">TOTAL</text>
+              <text x="180" y="204" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800" fill="#ffffff">$1,950</text>
+            </g>
+
+            <!-- PAID stamp -->
+            <g transform="rotate(-14 96 170)">
+              <rect x="40" y="148" width="104" height="38" rx="8" fill="none" stroke="#34d399" stroke-width="3.5"/>
+              <text x="92" y="175" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="800" fill="#34d399" letter-spacing="3">PAID</text>
+            </g>
+
+            <!-- coins -->
+            <g>
+              <ellipse cx="296" cy="196" rx="34" ry="11" fill="#f59e0b"/>
+              <rect x="262" y="184" width="68" height="12" fill="#fbbf24"/>
+              <ellipse cx="296" cy="184" rx="34" ry="11" fill="#fcd34d"/>
+              <ellipse cx="296" cy="172" rx="34" ry="11" fill="#f59e0b"/>
+              <rect x="262" y="160" width="68" height="12" fill="#fbbf24"/>
+              <ellipse cx="296" cy="160" rx="34" ry="11" fill="#fcd34d"/>
+              <text x="296" y="165" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800" fill="#b45309">$</text>
+            </g>
+
+            <!-- check badge -->
+            <circle cx="306" cy="52" r="22" fill="#10b981"/>
+            <path d="M296 52 l7 7 l13 -14" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Notification Banner (Replaces alert/confirm) -->
+  <div id="toastBanner" class="no-print fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300">
+    <div class="bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5">
+      <span id="toastMessage">Invoice updated</span>
+    </div>
+  </div>
+
+  <!-- Main Printable Invoice Sheet -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 mt-6 sm:mt-8">
+    <div class="print-container bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 sm:p-10 md:p-12">
+
+      <!-- Top Header: Company Info & Invoice Title/Metadata -->
+      <div class="flex flex-col md:flex-row justify-between items-start gap-8 pb-8 border-b border-slate-200">
+        
+        <!-- Company Details & Logo -->
+        <div class="w-full md:w-7/12 space-y-4">
+          <div class="flex items-start gap-4">
+            <!-- Interactive Logo Upload / Placeholder -->
+            <div class="relative group shrink-0">
+              <label
+                for="logoUpload"
+                title="Click to upload company logo"
+                class="w-20 h-20 rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50 flex flex-col items-center justify-center cursor-pointer overflow-hidden transition"
+              >
+                <img
+                  id="logoPreview"
+                  src=""
+                  alt="Company Logo"
+                  class="hidden w-full h-full object-contain p-1.5"
+                />
+                <div id="logoPlaceholder" class="text-center p-1">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 mx-auto text-slate-400 group-hover:text-indigo-500 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <span class="block text-[10px] font-medium text-slate-500 mt-1">Add Logo</span>
+                </div>
+              </label>
+              <input type="file" id="logoUpload" accept="image/*" class="hidden no-print" />
+              <button
+                type="button"
+                id="removeLogoBtn"
+                title="Remove logo"
+                class="no-print hidden absolute -top-2 -right-2 w-6 h-6 rounded-full bg-rose-500 text-white text-xs font-bold shadow hover:bg-rose-600 items-center justify-center cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <!-- Company Name & Contact Inputs -->
+            <div class="flex-1 space-y-2">
+              <input
+                type="text"
+                id="companyName"
+                value="finchley enterprises limited ."
+                placeholder="Your Company Name"
+                class="w-full text-xl sm:text-2xl font-bold text-slate-900 bg-slate-50/70 hover:bg-slate-100/80 focus:bg-white rounded-lg px-2.5 py-1 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+              />
+              <textarea
+                id="companyAddress"
+                rows="2"
+                placeholder="Company Street Address, City, Country"
+                class="w-full text-sm text-slate-600 bg-slate-50/70 hover:bg-slate-100/80 focus:bg-white rounded-lg px-2.5 py-1 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+              >Plot 42, Samora Avenue, Dar es Salaam, Tanzania</textarea>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="email"
+                  id="companyEmail"
+                  value="finchley2020@gmail.com"
+                  placeholder="Company Email"
+                  class="w-full text-sm text-slate-600 bg-slate-50/70 hover:bg-slate-100/80 focus:bg-white rounded-lg px-2.5 py-1 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+                />
+                <input
+                  type="tel"
+                  id="companyPhone"
+                  value="+255 712 345 678"
+                  placeholder="Company Phone"
+                  class="w-full text-sm text-slate-600 bg-slate-50/70 hover:bg-slate-100/80 focus:bg-white rounded-lg px-2.5 py-1 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Invoice Title & Metadata -->
+        <div class="w-full md:w-5/12 md:text-right space-y-3">
+          <div class="inline-block md:block">
+            <span class="text-3xl sm:text-4xl font-extrabold tracking-tight text-indigo-600 uppercase">INVOICE</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 text-sm items-center bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/70">
+            <label for="invoiceNumber" class="text-left font-medium text-slate-500">Invoice #</label>
+            <input
+              type="text"
+              id="invoiceNumber"
+              value="INV-2026-0042"
+              class="w-full text-right font-semibold text-slate-900 bg-white rounded-lg px-2.5 py-1 border border-slate-200 focus:border-indigo-500 focus:outline-none"
+            />
+
+            <label for="issueDate" class="text-left font-medium text-slate-500">Issue Date</label>
+            <input
+              type="date"
+              id="issueDate"
+              class="w-full text-right text-slate-800 bg-white rounded-lg px-2.5 py-1 border border-slate-200 focus:border-indigo-500 focus:outline-none"
+            />
+
+            <label for="dueDate" class="text-left font-medium text-slate-500">Due Date</label>
+            <input
+              type="date"
+              id="dueDate"
+              class="w-full text-right text-slate-800 bg-white rounded-lg px-2.5 py-1 border border-slate-200 focus:border-indigo-500 focus:outline-none"
+            />
+
+            <label for="currencySelect" class="text-left font-medium text-slate-500">Currency</label>
+            <select
+              id="currencySelect"
+              class="w-full text-right font-semibold text-slate-800 bg-white rounded-lg px-2.5 py-1 border border-slate-200 focus:border-indigo-500 focus:outline-none cursor-pointer"
+            >
+              <option value="TZS">TZS (Tanzanian Shilling)</option>
+              <option value="USD" selected>USD ($ US Dollar)</option>
+              <option value="EUR">EUR (€ Euro)</option>
+              <option value="GBP">GBP (£ British Pound)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bill To (Client Details) Section -->
+      <div class="py-7 border-b border-slate-200">
+        <div class="max-w-md space-y-2">
+          <p class="text-xs font-bold uppercase tracking-wider text-indigo-600">Bill To</p>
+          <input
+            type="text"
+            id="clientName"
+            value="Serengeti Safari Lodges Ltd."
+            placeholder="Client or Business Name"
+            class="w-full text-lg font-bold text-slate-900 bg-slate-50/70 hover:bg-slate-100/80 focus:bg-white rounded-lg px-2.5 py-1 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+          />
+          <textarea
+            id="clientAddress"
+            rows="2"
+            placeholder="Client Street Address, City, Country"
+            class="w-full text-sm text-slate-600 bg-slate-50/70 hover:bg-slate-100/80 focus:bg-white rounded-lg px-2.5 py-1 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+          >P.O. Box 1480, Arusha, Tanzania</textarea>
+          <input
+            type="email"
+            id="clientEmail"
+            value="accounts@serengetilodges.co.tz"
+            placeholder="Client Email Address"
+            class="w-full text-sm text-slate-600 bg-slate-50/70 hover:bg-slate-100/80 focus:bg-white rounded-lg px-2.5 py-1 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+          />
+        </div>
+      </div>
+
+      <!-- Dynamic Line Items Table -->
+      <div class="py-7">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b-2 border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-3 pr-3 w-6/12">Item Description</th>
+                <th class="py-3 px-2 w-2/12 text-right">Qty</th>
+                <th class="py-3 px-2 w-2/12 text-right">Unit Price</th>
+                <th class="py-3 pl-2 w-2/12 text-right">Total</th>
+                <th class="py-3 pl-2 w-10 text-center no-print"></th>
+              </tr>
+            </thead>
+            <tbody id="lineItemsBody" class="divide-y divide-slate-100 text-sm">
+              <!-- Rows dynamically injected by JavaScript -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Add Item Button -->
+        <div class="mt-4 no-print">
+          <button
+            type="button"
+            id="addItemBtn"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition cursor-pointer"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            Add Line Item
+          </button>
+        </div>
+      </div>
+
+      <!-- Totals & Notes Section -->
+      <div class="pt-6 border-t border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+        
+        <!-- Notes & Terms -->
+        <div class="md:col-span-7 notes-section space-y-2">
+          <label for="invoiceNotes" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+            Notes &amp; Payment Terms
+          </label>
+          <textarea
+            id="invoiceNotes"
+            rows="4"
+            placeholder="Payment instructions, bank details, or thank you note..."
+            class="w-full text-sm text-slate-600 bg-slate-50/80 hover:bg-slate-100/80 focus:bg-white rounded-xl p-3 border border-slate-200/80 focus:border-indigo-500 focus:outline-none transition"
+          >Thank you for your business! Please remit payment within 14 days via Bank Transfer or Mobile Money. Quote the invoice number as payment reference.</textarea>
+        </div>
+
+        <!-- Financial Summary / Calculations -->
+        <div class="md:col-span-5 totals-section bg-slate-50/90 rounded-2xl p-5 border border-slate-200/80 space-y-3 text-sm">
+          <!-- Subtotal -->
+          <div class="flex items-center justify-between text-slate-600">
+            <span class="font-medium">Subtotal</span>
+            <span id="subtotalDisplay" class="font-semibold text-slate-900">0.00</span>
+          </div>
+
+          <!-- Tax Rate (%) -->
+          <div class="flex items-center justify-between gap-3 text-slate-600">
+            <div class="flex items-center gap-1.5">
+              <label for="taxRateInput" class="font-medium">Tax Rate (%)</label>
+              <input
+                type="number"
+                id="taxRateInput"
+                value="18"
+                min="0"
+                max="100"
+                step="0.1"
+                class="w-16 text-right font-medium text-slate-800 bg-white rounded-lg px-2 py-1 border border-slate-200 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <span id="taxAmountDisplay" class="font-semibold text-slate-900">0.00</span>
+          </div>
+
+          <!-- Discount Input -->
+          <div class="flex items-center justify-between gap-3 text-slate-600">
+            <div class="flex items-center gap-1.5">
+              <label for="discountInput" class="font-medium">Discount</label>
+              <input
+                type="number"
+                id="discountInput"
+                value="0"
+                min="0"
+                step="0.01"
+                class="w-24 text-right font-medium text-slate-800 bg-white rounded-lg px-2 py-1 border border-slate-200 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <span id="discountDisplay" class="font-semibold text-rose-600">-0.00</span>
+          </div>
+
+          <!-- Grand Total -->
+          <div class="pt-3 border-t border-slate-200 flex items-center justify-between">
+            <span class="text-base font-bold text-slate-900">Grand Total</span>
+            <span id="grandTotalDisplay" class="text-xl font-extrabold text-indigo-600">0.00</span>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    /**
+     * Invoice Generator Application Logic
+     * Handles state management, dynamic line items, currency formatting,
+     * logo upload preview, and automatic financial calculations.
+     */
+    (function () {
+      // Currency configurations
+      const CURRENCIES = {
+        TZS: { code: 'TZS', locale: 'en-TZ', decimals: 0 },
+        USD: { code: 'USD', locale: 'en-US', decimals: 2 },
+        EUR: { code: 'EUR', locale: 'de-DE', decimals: 2 },
+        GBP: { code: 'GBP', locale: 'en-GB', decimals: 2 }
+      };
+
+      // Default sample line items
+      const DEFAULT_ITEMS = [
+        { id: 1, description: 'Custom Web Application Design & UI/UX Prototyping', quantity: 1, unitPrice: 1200 },
+        { id: 2, description: 'Full-Stack Frontend & Backend Development', quantity: 25, unitPrice: 60 },
+        { id: 3, description: 'Cloud Hosting & SSL Security Configuration (Annual)', quantity: 1, unitPrice: 250 }
+      ];
+
+      // Application state
+      let lineItems = [];
+      let nextItemId = 1;
+
+      // DOM Element references
+      const lineItemsBody = document.getElementById('lineItemsBody');
+      const addItemBtn = document.getElementById('addItemBtn');
+      const currencySelect = document.getElementById('currencySelect');
+      const taxRateInput = document.getElementById('taxRateInput');
+      const discountInput = document.getElementById('discountInput');
+
+      const subtotalDisplay = document.getElementById('subtotalDisplay');
+      const taxAmountDisplay = document.getElementById('taxAmountDisplay');
+      const discountDisplay = document.getElementById('discountDisplay');
+      const grandTotalDisplay = document.getElementById('grandTotalDisplay');
+
+      const issueDateInput = document.getElementById('issueDate');
+      const dueDateInput = document.getElementById('dueDate');
+      const printBtn = document.getElementById('printBtn');
+      const resetBtn = document.getElementById('resetBtn');
+
+      const logoUpload = document.getElementById('logoUpload');
+      const logoPreview = document.getElementById('logoPreview');
+      const logoPlaceholder = document.getElementById('logoPlaceholder');
+      const removeLogoBtn = document.getElementById('removeLogoBtn');
+
+      const toastBanner = document.getElementById('toastBanner');
+      const toastMessage = document.getElementById('toastMessage');
+
+      /**
+       * Show non-intrusive toast notification
+       */
+      function showToast(message) {
+        toastMessage.textContent = message;
+        toastBanner.classList.remove('hidden');
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(() => {
+          toastBanner.classList.add('hidden');
+        }, 2600);
+      }
+
+      /**
+       * Format numeric amount according to selected currency
+       */
+      function formatCurrency(amount) {
+        const selected = currencySelect.value || 'USD';
+        const config = CURRENCIES[selected] || CURRENCIES.USD;
+        const safeAmount = Number.isFinite(amount) ? amount : 0;
+
+        try {
+          return new Intl.NumberFormat(config.locale, {
+            style: 'currency',
+            currency: config.code,
+            minimumFractionDigits: config.decimals,
+            maximumFractionDigits: config.decimals
+          }).format(safeAmount);
+        } catch (err) {
+          return `${config.code} ${safeAmount.toFixed(config.decimals)}`;
+        }
+      }
+
+      /**
+       * Initialize default Issue Date (today) and Due Date (+14 days)
+       */
+      function initDates() {
+        const today = new Date();
+        const due = new Date();
+        due.setDate(today.getDate() + 14);
+
+        issueDateInput.value = today.toISOString().split('T')[0];
+        dueDateInput.value = due.toISOString().split('T')[0];
+      }
+
+      /**
+       * Recalculate line totals, subtotal, tax, discount, and grand total
+       */
+      function recalculateTotals() {
+        let subtotal = 0;
+
+        lineItems.forEach((item) => {
+          const lineTotal = (parseFloat(item.quantity) || 0) * (parseFloat(item.unitPrice) || 0);
+          subtotal += lineTotal;
+
+          const rowTotalCell = document.querySelector(`[data-row-total="${item.id}"]`);
+          if (rowTotalCell) {
+            rowTotalCell.textContent = formatCurrency(lineTotal);
+          }
+        });
+
+        const taxRate = Math.max(0, parseFloat(taxRateInput.value) || 0);
+        const discount = Math.max(0, parseFloat(discountInput.value) || 0);
+
+        const taxAmount = subtotal * (taxRate / 100);
+        const grandTotal = Math.max(0, subtotal + taxAmount - discount);
+
+        subtotalDisplay.textContent = formatCurrency(subtotal);
+        taxAmountDisplay.textContent = formatCurrency(taxAmount);
+        discountDisplay.textContent = `-${formatCurrency(discount)}`;
+        grandTotalDisplay.textContent = formatCurrency(grandTotal);
+      }
+
+      /**
+       * Render all line items into the table body
+       */
+      function renderLineItems() {
+        lineItemsBody.innerHTML = '';
+
+        lineItems.forEach((item) => {
+          const tr = document.createElement('tr');
+          tr.className = 'group hover:bg-slate-50/70 transition';
+
+          const rowTotal = (parseFloat(item.quantity) || 0) * (parseFloat(item.unitPrice) || 0);
+
+          tr.innerHTML = `
+            <td class="py-2.5 pr-3 align-top">
+              <input
+                type="text"
+                data-id="${item.id}"
+                data-field="description"
+                value="${escapeHtml(item.description)}"
+                placeholder="Item or service description..."
+                class="w-full text-slate-800 font-medium bg-slate-50/60 hover:bg-white focus:bg-white rounded-lg px-2.5 py-1.5 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+              />
+            </td>
+            <td class="py-2.5 px-2 align-top">
+              <input
+                type="number"
+                data-id="${item.id}"
+                data-field="quantity"
+                value="${item.quantity}"
+                min="0"
+                step="any"
+                class="w-full text-right text-slate-800 bg-slate-50/60 hover:bg-white focus:bg-white rounded-lg px-2.5 py-1.5 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+              />
+            </td>
+            <td class="py-2.5 px-2 align-top">
+              <input
+                type="number"
+                data-id="${item.id}"
+                data-field="unitPrice"
+                value="${item.unitPrice}"
+                min="0"
+                step="any"
+                class="w-full text-right text-slate-800 bg-slate-50/60 hover:bg-white focus:bg-white rounded-lg px-2.5 py-1.5 border border-transparent focus:border-indigo-500 focus:outline-none transition"
+              />
+            </td>
+            <td class="py-2.5 pl-2 align-middle text-right font-semibold text-slate-900 whitespace-nowrap" data-row-total="${item.id}">
+              ${formatCurrency(rowTotal)}
+            </td>
+            <td class="py-2.5 pl-2 align-middle text-center no-print">
+              <button
+                type="button"
+                data-remove-id="${item.id}"
+                title="Remove row"
+                class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </td>
+          `;
+
+          lineItemsBody.appendChild(tr);
+        });
+
+        recalculateTotals();
+      }
+
+      /**
+       * Escape HTML special characters for safe input value injection
+       */
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      /**
+       * Add a new empty line item
+       */
+      function addLineItem() {
+        lineItems.push({
+          id: nextItemId++,
+          description: '',
+          quantity: 1,
+          unitPrice: 0
+        });
+        renderLineItems();
+      }
+
+      /**
+       * Remove a line item by ID (keeps at least 1 row)
+       */
+      function removeLineItem(id) {
+        if (lineItems.length <= 1) {
+          showToast('At least one line item is required.');
+          return;
+        }
+        lineItems = lineItems.filter((item) => item.id !== id);
+        renderLineItems();
+      }
+
+      /**
+       * Load sample data into the invoice
+       */
+      function loadSampleData() {
+        lineItems = DEFAULT_ITEMS.map((item) => ({ ...item }));
+        nextItemId = lineItems.length + 1;
+        initDates();
+        renderLineItems();
+      }
+
+      // Event Delegation for Line Item Inputs
+      lineItemsBody.addEventListener('input', (e) => {
+        const target = e.target;
+        const id = Number(target.getAttribute('data-id'));
+        const field = target.getAttribute('data-field');
+
+        if (!id || !field) return;
+
+        const item = lineItems.find((row) => row.id === id);
+        if (!item) return;
+
+        if (field === 'description') {
+          item.description = target.value;
+        } else if (field === 'quantity' || field === 'unitPrice') {
+          item[field] = parseFloat(target.value) || 0;
+          recalculateTotals();
+        }
+      });
+
+      // Event Delegation for Line Item Remove Buttons
+      lineItemsBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-remove-id]');
+        if (!btn) return;
+        const id = Number(btn.getAttribute('data-remove-id'));
+        removeLineItem(id);
+      });
+
+      // Add Item Button
+      addItemBtn.addEventListener('click', addLineItem);
+
+      // Currency, Tax, and Discount Listeners
+      currencySelect.addEventListener('change', recalculateTotals);
+      taxRateInput.addEventListener('input', recalculateTotals);
+      discountInput.addEventListener('input', recalculateTotals);
+
+      // Print Button
+      printBtn.addEventListener('click', () => {
+        try {
+          window.print();
+        } catch (err) {
+          showToast('Printing is blocked here. Use Download PDF, then print the file.');
+        }
+      });
+
+      /**
+       * PDF helpers: build the invoice as a PDF, download it, or send/share it
+       */
+      const downloadBtn = document.getElementById('downloadBtn');
+      const sendBtn = document.getElementById('sendBtn');
+
+      function pdfFileName() {
+        const num = (document.getElementById('invoiceNumber').value || 'invoice').trim();
+        const safe = num.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'invoice';
+        return safe + '.pdf';
+      }
+
+      async function buildPdfBlob() {
+        if (!window.html2pdf) {
+          throw new Error('The PDF library did not load. Check your connection and try again.');
+        }
+        const el = document.querySelector('.print-container');
+        document.body.classList.add('pdf-mode');
+        try {
+          const opt = {
+            margin: [10, 10, 10, 10],
+            filename: pdfFileName(),
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.totals-section', '.notes-section'] }
+          };
+          return await window.html2pdf().set(opt).from(el).outputPdf('blob');
+        } finally {
+          document.body.classList.remove('pdf-mode');
+        }
+      }
+
+      function saveBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      async function handleDownload() {
+        try {
+          showToast('Preparing PDF…');
+          const blob = await buildPdfBlob();
+          saveBlob(blob, pdfFileName());
+          showToast('PDF downloaded.');
+        } catch (err) {
+          showToast(err.message || 'Could not create the PDF.');
+        }
+      }
+
+      async function handleSend() {
+        const name = pdfFileName();
+        const invoiceNo = document.getElementById('invoiceNumber').value || 'Invoice';
+        const company = document.getElementById('companyName').value || 'our company';
+        const clientEmail = document.getElementById('clientEmail').value || '';
+        const clientName = document.getElementById('clientName').value || 'there';
+        const subject = `Invoice ${invoiceNo} from ${company}`;
+        const body = `Hello ${clientName},\n\nPlease find attached invoice ${invoiceNo}.\n\nThank you for your business.\n\n${company}`;
+
+        try {
+          showToast('Preparing PDF…');
+          const blob = await buildPdfBlob();
+          const file = new File([blob], name, { type: 'application/pdf' });
+
+          // Preferred: share the PDF file directly (email, WhatsApp, etc. on phones and supported browsers)
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({ files: [file], title: subject, text: body });
+              showToast('PDF shared.');
+              return;
+            } catch (err) {
+              if (err && err.name === 'AbortError') return; // user closed the share sheet
+              // otherwise fall through to the email fallback
+            }
+          }
+
+          // Fallback: download the PDF and open a pre-filled email to attach it to
+          saveBlob(blob, name);
+          const mailto = `mailto:${encodeURIComponent(clientEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+          const a = document.createElement('a');
+          a.href = mailto;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast('PDF downloaded. Attach it to the email that just opened.');
+        } catch (err) {
+          showToast(err.message || 'Could not create the PDF.');
+        }
+      }
+
+      downloadBtn.addEventListener('click', handleDownload);
+      sendBtn.addEventListener('click', handleSend);
+
+      // Reset Sample Data Button
+      resetBtn.addEventListener('click', () => {
+        loadSampleData();
+        showToast('Sample invoice data restored.');
+      });
+
+      // Company Logo Upload Handler
+      logoUpload.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (event) {
+          logoPreview.src = event.target.result;
+          logoPreview.classList.remove('hidden');
+          logoPlaceholder.classList.add('hidden');
+          removeLogoBtn.classList.remove('hidden');
+          removeLogoBtn.classList.add('flex');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // Remove Logo Button Handler
+      removeLogoBtn.addEventListener('click', () => {
+        logoUpload.value = '';
+        logoPreview.src = '';
+        logoPreview.classList.add('hidden');
+        logoPlaceholder.classList.remove('hidden');
+        removeLogoBtn.classList.add('hidden');
+        removeLogoBtn.classList.remove('flex');
+      });
+
+      // Initialize App on Load
+      loadSampleData();
+    })();
+  </script>
+</body>
+</html>
+
+</body></html>
